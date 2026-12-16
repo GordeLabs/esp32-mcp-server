@@ -1,0 +1,3 @@
+{"name":"Gate or garage opener (relay on GPIO 26, pulsed)","description":"Agents use the pulse tool to press the opener's button. Auto-off after 5 s as a backstop.","parts":[
+ {"id":"gate","type":"relay","label":"Gate opener button","pin":26,"active_low":true,"max_on_s":5},
+ {"id":"gate_closed","type":"digital_in","label":"Gate closed sensor","pin":27}]}

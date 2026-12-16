@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32-MCP</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--quiet:#5d6675;--line:#dfe3ea;--accent:#2f6fde;--good:#1f8a4c;--bad:#c63b3b;--warn:#b7791f}
+@media(prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--ink:#e8ebf0;--quiet:#9aa3b2;--line:#2e343e;--accent:#6b9cff;--good:#4cc283;--bad:#ff7373;--warn:#e0b050}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header b{white-space:nowrap}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:2}
+header b{font-size:17px}header .sub{color:var(--quiet);font-size:13px}header .grow{flex:1}
+nav{display:flex;gap:4px;padding:8px 20px;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{background:none;border:0;padding:8px 12px;border-radius:8px;color:var(--quiet);font:inherit;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--bg);color:var(--ink);font-weight:600}
+main{max-width:900px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:16px 0 8px}
+p.q,.q{color:var(--quiet)}small{color:var(--quiet)}
+input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:220px}
+input[type=checkbox]{width:auto}
+button.b{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
+button.p{background:var(--accent);border-color:var(--accent);color:#fff}
+button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:120px}.row>.fit{flex:0 0 auto;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:14px}
+.tile .name{font-weight:600}.tile .id{color:var(--quiet);font-size:12px;font-family:ui-monospace,monospace}
+.val{font-size:22px;font-weight:600;margin:6px 0}.val small{font-size:13px;font-weight:400}
+.err{color:var(--bad)}.ok{color:var(--good)}.warn{color:var(--warn)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--quiet)}
+.pill.on{color:#fff;background:var(--good);border-color:var(--good)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12.5px;white-space:pre-wrap;word-break:break-all;margin:6px 0}
+.part{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.part .row{margin-bottom:8px}label.l{display:block;font-size:12px;color:var(--quiet);margin-bottom:3px}
+.center{max-width:420px;margin:60px auto}
+.problems{background:color-mix(in srgb,var(--bad) 10%,transparent);border:1px solid var(--bad);border-radius:8px;padding:10px 14px;margin:10px 0}
+table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><b>ESP32-MCP</b><span class="sub" id="hdr"></span><span class="grow"></span><button class="b hide" id="logout">Log out</button></header>
+<nav id="nav" class="hide"></nav>
+<main id="app"><p class="q">Loading…</p></main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let S={},CFG=null,TOK=null,PRESETS=null,TAB="board",timer=null;
+
+async function api(path,opt={}){
+  const o={method:opt.method||"GET",headers:{"X-ESP32-MCP":"1"}};
+  if(opt.body!==undefined){o.headers["Content-Type"]="application/json";o.body=typeof opt.body==="string"?opt.body:JSON.stringify(opt.body)}
+  if(opt.raw){o.body=opt.raw;o.headers["Content-Type"]="application/octet-stream"}
+  const r=await fetch(path,o);let j=null;try{j=await r.json()}catch(e){}
+  return {ok:r.ok,status:r.status,j:j||{}};
+}
+
+const TYPES={
+  relay:{k:"out",t:"Relay"},gpio_out:{k:"out",t:"GPIO output"},pwm:{k:"out",t:"PWM (dimmer, fan)"},servo:{k:"out",t:"Servo"},
+  digital_in:{k:"in",t:"Digital input (button, door, PIR)"},analog:{k:"in",t:"Analog input"},counter:{k:"in",t:"Pulse counter"},
+  dht22:{k:"s",t:"DHT22 temp + humidity"},dht11:{k:"s",t:"DHT11 temp + humidity"},ds18b20:{k:"s",t:"DS18B20 temperature"},
+  bme280:{k:"i2c",t:"BME280 temp + humidity + pressure"},bmp280:{k:"i2c",t:"BMP280 temp + pressure"},
+  sht3x:{k:"i2c",t:"SHT3x temp + humidity"},aht20:{k:"i2c",t:"AHT20 temp + humidity"}
+};
+
+async function boot(){
+  const r=await api("/api/state");S=r.j;
+  $("#hdr").textContent=`${S.name} · ${S.chip} · v${S.firmware}`;
+  $("#logout").classList.toggle("hide",!(S.claimed&&S.logged_in));
+  if(S.wifi.state==="setup"&&!S.claimed) return wifiScreen(true);
+  if(!S.claimed) return claimScreen();
+  if(!S.logged_in) return loginScreen();
+  showApp();
+}
+
+// ---------------------------------------------------------------- setup screens
+function wifiScreen(first){
+  $("#nav").classList.add("hide");
+  $("#app").innerHTML=`<div class="center card"><h2>${first?"Step 1 of 2: connect to Wi-Fi":"Change Wi-Fi"}</h2>
+  <p class="q">Pick your network. The board uses it to reach your computer and Claude.</p>
+  <label class="l">Network</label><div class="row"><select id="ssid"><option>Scanning…</option></select><button class="b fit" id="rescan">Rescan</button></div>
+  <div style="height:8px"></div><input id="ssidm" placeholder="or type the network name" class="hide">
+  <label class="l" style="margin-top:10px">Password</label><input id="pw" type="password" autocomplete="current-password">
+  <div style="height:14px"></div><button class="b p" id="go">Connect</button><p id="msg" class="q"></p></div>`;
+  const scan=async()=>{const r=await api("/api/wifi/scan");const sel=$("#ssid");
+    sel.innerHTML=(r.j.length?r.j.map(n=>`<option value="${esc(n.ssid)}">${esc(n.ssid)} (${n.rssi} dBm${n.secure?"":", open"})</option>`).join(""):"")+`<option value="">Other network…</option>`;
+    sel.onchange=()=>$("#ssidm").classList.toggle("hide",sel.value!=="");sel.onchange()};
+  $("#rescan").onclick=scan;scan();
+  $("#go").onclick=async()=>{
+    const ssid=$("#ssid").value||$("#ssidm").value.trim();if(!ssid)return;
+    $("#go").disabled=true;$("#msg").textContent="Connecting… this takes up to 30 seconds.";
+    await api("/api/wifi",{method:"POST",body:{ssid,password:$("#pw").value}});
+    for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1000));
+      const s=(await api("/api/state").catch(()=>({j:{}}))).j;if(!s.wifi)continue;
+      if(s.wifi.state==="online"){$("#msg").innerHTML=`<span class="ok">Connected.</span> Join your normal Wi-Fi again, then open <b><a href="http://${esc(s.name)}.local/">http://${esc(s.name)}.local</a></b> (or <a href="http://${esc(s.wifi.ip)}/">http://${esc(s.wifi.ip)}</a>) to finish setup.`;return}
+      if(s.wifi.failed){$("#msg").innerHTML=`<span class="err">Could not connect. Check the password and that the network is 2.4 GHz.</span>`;$("#go").disabled=false;return}}
+    $("#msg").textContent="Still trying. If the board does not appear, reconnect to its setup network and try again.";$("#go").disabled=false};
+}
+
+function claimScreen(){
+  $("#app").innerHTML=`<div class="center card"><h2>Set an admin password</h2>
+  <p class="q">This protects the board's settings page. Agents use a separate token, shown after this step.</p>
+  <label class="l">Password (8+ characters)</label><input id="pw" type="password" autocomplete="new-password">
+  <label class="l" style="margin-top:10px">Repeat</label><input id="pw2" type="password" autocomplete="new-password">
+  <div style="height:14px"></div><button class="b p" id="go">Save</button><p id="msg" class="err"></p></div>`;
+  $("#go").onclick=async()=>{const a=$("#pw").value;if(a.length<8)return $("#msg").textContent="Use at least 8 characters.";
+    if(a!==$("#pw2").value)return $("#msg").textContent="The two passwords differ.";
+    const r=await api("/api/claim",{method:"POST",body:{password:a}});if(!r.ok)return $("#msg").textContent=r.j.error||"Failed";
+    TAB=CFG&&CFG.parts.length?"board":"parts";boot()};
+}
+
+function loginScreen(){
+  $("#nav").classList.add("hide");
+  $("#app").innerHTML=`<div class="center card"><h2>Log in</h2><label class="l">Admin password</label><input id="pw" type="password" autocomplete="current-password" autofocus>
+  <div style="height:14px"></div><button class="b p" id="go">Log in</button><p id="msg" class="err"></p>
+  <p class="q"><small>Forgot it? Hold the BOOT button for 10 seconds to reset the board.</small></p></div>`;
+  const go=async()=>{const r=await api("/api/login",{method:"POST",body:{password:$("#pw").value}});
+    if(!r.ok)return $("#msg").textContent=r.j.error||"Failed";boot()};
+  $("#go").onclick=go;$("#pw").onkeydown=e=>{if(e.key==="Enter")go()};
+}
+
+$("#logout").onclick=async()=>{await api("/api/logout",{method:"POST"});boot()};
+
+// ---------------------------------------------------------------- app shell
+const TABS=[["board","Board"],["parts","Parts"],["connect","Connect an agent"],["settings","Settings"],["log","Activity"]];
+async function showApp(){
+  const r=await api("/api/config");CFG=r.j;
+  if(!CFG.parts||!CFG.parts.length){if(TAB==="board")TAB="parts"}
+  $("#nav").classList.remove("hide");
+  $("#nav").innerHTML=TABS.map(([k,t])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${t}</button>`).join("");
+  $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{TAB=b.dataset.t;showApp()});
+  clearInterval(timer);
+  ({board:boardTab,parts:partsTab,connect:connectTab,settings:settingsTab,log:logTab})[TAB]();
+}
+
+// ---------------------------------------------------------------- board
+function fmt(v){return Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2)}
+async function boardTab(){
+  $("#app").innerHTML=`<div class="card"><h2>Live readings</h2><div class="grid" id="tiles"></div><p class="q" id="bstats"></p></div>`;
+  const draw=async()=>{
+    const r=await api("/api/readings");if(r.status===401)return boot();
+    if(!r.j.parts.length){$("#tiles").innerHTML=`<p class="q">No parts yet. Add sensors and switches on the <a href="#" id="gop">Parts</a> tab.</p>`;$("#gop").onclick=e=>{e.preventDefault();TAB="parts";showApp()};}
+    else $("#tiles").innerHTML=r.j.parts.map(p=>{
+      let v=p.ok?p.values.filter(x=>x.name!=="raw").map(x=>x.name==="on"?`<span class="pill ${x.value?"on":""}">${x.value?"ON":"off"}</span>`:
+        x.name==="state"?`<span class="pill ${x.value?"on":""}">${x.value?"active":"inactive"}</span>`:`${fmt(x.value)}<small> ${esc(x.unit)} ${x.name!=="value"&&x.name!=="level"?esc(x.name):""}</small>`).join("<br>"):`<span class="err" style="font-size:14px">${esc(p.error)}</span>`;
+      let ctl="";
+      if(p.kind==="output"){
+        if(p.type==="relay"||p.type==="gpio_out") ctl=`<div class="row"><button class="b" data-a="on" data-id="${p.id}">On</button><button class="b" data-a="off" data-id="${p.id}">Off</button><button class="b" data-a="pulse" data-id="${p.id}">Pulse 0.5 s</button></div>`;
+        else ctl=`<input type="range" min="0" max="${p.type==="servo"?180:100}" value="${p.level}" data-id="${p.id}">`;
+        if(p.auto_off_in_s!==undefined) ctl+=`<small>auto-off in ${p.auto_off_in_s} s</small>`;
+      }
+      return `<div class="tile"><div class="name">${esc(p.label)}</div><div class="id">${esc(p.id)} · ${esc(p.type)}</div><div class="val">${v}</div>${ctl}</div>`}).join("");
+    const b=r.j.board;$("#bstats").textContent=`Up ${Math.round(b.uptime_s/60)} min · free memory ${b.free_heap_kb} KB${b.wifi_rssi?` · Wi-Fi ${b.wifi_rssi} dBm`:""}${b.chip_temp?` · chip ${b.chip_temp.toFixed(0)} °C`:""}`;
+    $("#tiles").querySelectorAll("button[data-a]").forEach(btn=>btn.onclick=async()=>{const a=btn.dataset.a;
+      const body=a==="pulse"?{id:btn.dataset.id,pulse_ms:500}:{id:btn.dataset.id,state:a};
+      const r=await api("/api/control",{method:"POST",body});if(!r.ok)alert(r.j.message||r.j.error);draw()});
+    $("#tiles").querySelectorAll("input[type=range]").forEach(sl=>sl.onchange=async()=>{
+      const r=await api("/api/control",{method:"POST",body:{id:sl.dataset.id,level:+sl.value}});if(!r.ok)alert(r.j.message||r.j.error);draw()});
+  };
+  await draw();timer=setInterval(draw,3000);
+}
+
+// ---------------------------------------------------------------- parts editor
+function partForm(p,i){
+  const t=TYPES[p.type]||{k:"s"};const out=t.k==="out";
+  const opt=Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===p.type?"selected":""}>${v.t}</option>`).join("");
+  const ids=CFG.parts.filter((x,j)=>j!==i&&TYPES[x.type]?.k==="out").map(x=>x.id);
+  let h=`<div class="part" data-i="${i}"><div class="row">
+    <div><label class="l">Type</label><select data-f="type">${opt}</select></div>
+    <div><label class="l">Id (what agents call it)</label><input data-f="id" value="${esc(p.id)}" placeholder="pump"></div>
+    <div><label class="l">Label</label><input data-f="label" value="${esc(p.label)}" placeholder="Water pump"></div></div><div class="row">`;
+  if(t.k==="i2c") h+=`<div><label class="l">SDA pin</label><input data-f="sda" type="number" value="${p.i2c?.sda??""}"></div>
+    <div><label class="l">SCL pin</label><input data-f="scl" type="number" value="${p.i2c?.scl??""}"></div>
+    <div><label class="l">Address (blank = auto)</label><input data-f="addr" value="${p.i2c?.addr?("0x"+p.i2c.addr.toString(16)):""}"></div>`;
+  else h+=`<div><label class="l">GPIO pin</label><input data-f="pin" type="number" value="${p.pin??""}"></div>`;
+  if(out){
+    h+=p.type!=="servo"?`<div><label class="l">Auto-off after (s, 0 = never)</label><input data-f="max_on_s" type="number" value="${p.max_on_s??(p.type==="relay"||p.type==="gpio_out"?600:0)}"></div>`:"";
+    h+=`<div><label class="l">At power-up</label><input data-f="boot" value="${esc(p.boot??(p.type==="servo"?90:"off"))}"></div>`;
+    h+=`<div><label class="l">Agents may</label><select data-f="agent"><option value="control">read and switch</option><option value="read" ${p.agent==="read"?"selected":""}>only read</option><option value="hidden" ${p.agent==="hidden"?"selected":""}>not see it</option></select></div></div><div class="row">`;
+    h+=`<div><label class="l">Never on together with</label><select data-f="interlock"><option value="">(none)</option>${ids.map(x=>`<option ${p.interlock===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>`;
+    if(p.type==="pwm"||p.type==="servo") h+=`<div><label class="l">Frequency (Hz)</label><input data-f="freq" type="number" value="${p.freq??(p.type==="servo"?50:1000)}"></div>`;
+    h+=`<div class="fit"><label class="l">&nbsp;</label><label><input type="checkbox" data-f="active_low" ${p.active_low?"checked":""}> active low <small>(most relay modules)</small></label></div>`;
+  } else {
+    h+=`<div><label class="l">Agents may</label><select data-f="agent"><option value="control">read it</option><option value="hidden" ${p.agent==="hidden"?"selected":""}>not see it</option></select></div>`;
+    if(p.type==="analog") h+=`</div><div class="row"><div><label class="l">Unit (e.g. %)</label><input data-f="unit" value="${esc(p.unit||"")}"></div>
+      <div><label class="l">Map raw→value: raw low, raw high, value low, value high (blank = volts)</label><input data-f="map" value="${p.map?p.map.join(", "):""}" placeholder="3000, 1200, 0, 100"></div>`;
+    if(p.type==="digital_in"||p.type==="counter") h+=`<div class="fit"><label class="l">&nbsp;</label><label><input type="checkbox" data-f="pullup" ${p.pullup!==false?"checked":""}> pull-up</label> <label><input type="checkbox" data-f="active_low" ${p.active_low?"checked":""}> invert</label></div>`;
+  }
+  h+=`</div><div class="row"><span class="q"><small>${hint(p.type)}</small></span><button class="b d fit" data-del>Remove</button></div></div>`;
+  return h;
+}
+function hint(t){return({dht22:"Data pin needs a 10k pull-up (most modules have one).",dht11:"Data pin needs a 10k pull-up.",ds18b20:"Needs a 4.7k pull-up from data to 3.3 V. One sensor per pin.",
+  analog:"Use an ADC1 pin. On ESP32: GPIO 32-39.",relay:"Most relay boards switch on when the pin goes low: tick active low.",servo:"Power servos from 5 V, not from the board."})[t]||""}
+
+function readForm(){
+  document.querySelectorAll(".part").forEach(el=>{const i=+el.dataset.i,p=CFG.parts[i],n={id:"",type:p.type};
+    el.querySelectorAll("[data-f]").forEach(f=>{const k=f.dataset.f;let v=f.type==="checkbox"?f.checked:f.value.trim();
+      if(k==="sda"||k==="scl"||k==="addr"){n.i2c=n.i2c||{};if(v!=="")n.i2c[k]=k==="addr"?parseInt(v):+v;return}
+      if(k==="map"){if(v)n.map=v.split(/[ ,]+/).filter(Boolean).map(Number);return}
+      if(["pin","max_on_s","freq"].includes(k)){if(v!=="")n[k]=+v;return}
+      if(k==="boot"){n.boot=/^\d+$/.test(v)?+v:(v||"off");return}
+      if(k==="interlock"&&!v)return;
+      if(k==="unit"&&!v)return;
+      if(k==="active_low"&&!v)return;
+      n[k]=v});
+    CFG.parts[i]=n});
+}
+
+async function partsTab(){
+  if(!PRESETS)PRESETS=(await api("/presets.json")).j;
+  const pre=(Array.isArray(PRESETS)?PRESETS:[]).map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join("");
+  $("#app").innerHTML=`<div class="card"><h2>Board name</h2><div class="row"><input id="name" value="${esc(CFG.name)}"><span class="q fit">.local</span></div>
+    <p class="q"><small>Lowercase letters, digits and dashes. This is also the address: http://<i>name</i>.local</small></p></div>
+    <div class="card"><div class="row"><h2 style="margin:0">Parts</h2><select id="preset" class="fit"><option value="">Add from a preset…</option>${pre}</select><button class="b fit" id="add">Add a part</button><button class="b fit" id="json">Edit as JSON</button></div>
+    <div id="plist" style="margin-top:12px"></div><div id="probs"></div>
+    <div class="row"><span></span><button class="b p fit" id="save">Save and apply</button></div><p id="msg" class="q"></p></div>`;
+  const draw=()=>{$("#plist").innerHTML=CFG.parts.length?CFG.parts.map(partForm).join(""):`<p class="q">No parts yet. Pick a preset or add one.</p>`;
+    $("#plist").querySelectorAll(".part").forEach(el=>{const i=+el.dataset.i;
+      el.querySelector("[data-f=type]").onchange=e=>{readForm();CFG.parts[i].type=e.target.value;draw()};
+      el.querySelector("[data-del]").onclick=()=>{readForm();CFG.parts.splice(i,1);draw()}})};
+  draw();
+  $("#add").onclick=()=>{readForm();CFG.parts.push({id:"",type:"relay",label:""});draw()};
+  $("#preset").onchange=e=>{if(e.target.value==="")return;readForm();
+    const p=PRESETS[+e.target.value];p.parts.forEach(x=>{const c=JSON.parse(JSON.stringify(x));let id=c.id,k=2;while(CFG.parts.some(y=>y.id===c.id))c.id=id+"_"+k++;CFG.parts.push(c)});
+    e.target.value="";draw()};
+  $("#json").onclick=()=>{readForm();CFG.name=$("#name").value.trim();
+    $("#plist").innerHTML=`<textarea id="ta">${esc(JSON.stringify(CFG,null,2))}</textarea>`;$("#json").disabled=true;$("#add").disabled=true;$("#preset").disabled=true};
+  $("#save").onclick=async()=>{let body;
+    if($("#ta")){try{body=JSON.parse($("#ta").value)}catch(e){$("#probs").innerHTML=`<div class="problems">That is not valid JSON: ${esc(e.message)}</div>`;return}}
+    else{readForm();CFG.name=$("#name").value.trim();body=CFG}
+    $("#save").disabled=true;const r=await api("/api/config",{method:"PUT",body});$("#save").disabled=false;
+    if(r.ok){$("#probs").innerHTML="";$("#msg").innerHTML=`<span class="ok">Saved. Agents see the new parts on their next request.</span>`;
+      const renamed=body.name!==S.name;CFG=body;if(renamed){S.name=body.name;$("#hdr").textContent=`${S.name} · ${S.chip} · v${S.firmware}`}}
+    else $("#probs").innerHTML=`<div class="problems"><b>Not saved. Fix these first:</b><ul>${(r.j.problems||[r.j.error]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`};
+}
+
+// ---------------------------------------------------------------- connect
+async function connectTab(){
+  TOK=(await api("/api/tokens")).j;
+  $("#app").innerHTML=`<div class="card"><h2>Connect an agent</h2>
+    <p class="q">Copy the snippet for your app. The token is like a password for this board: anyone who has it can use the tools.</p>
+    <div class="row"><div><label class="l">Address</label><select id="addr"><option value="host">${esc(TOK.host)}.local (follows the board if its IP changes)</option><option value="ip">${esc(TOK.ip)} (if .local does not work)</option></select></div>
+    <div><label class="l">Access</label><select id="kind"><option value="main">Read and switch</option><option value="read_only">Read only</option></select></div></div>
+    <div id="snips"></div></div>`;
+  const draw=()=>{const host=$("#addr").value==="host"?`${TOK.host}.local`:TOK.ip;const tok=TOK[$("#kind").value];const url=`http://${host}/mcp`;const nm=TOK.host;
+    const desk=JSON.stringify({mcpServers:{[nm]:{command:"npx",args:["-y","mcp-remote",url,"--allow-http","--no-oauth","--header","Authorization:${AUTH}"],env:{AUTH:`Bearer ${tok}`}}}},null,2);
+    const cur=JSON.stringify({mcpServers:{[nm]:{url,headers:{Authorization:`Bearer ${tok}`}}}},null,2);
+    const vsc=JSON.stringify({servers:{[nm]:{type:"http",url,headers:{Authorization:`Bearer ${tok}`}}}},null,2);
+    const S2=(t,d,c)=>`<h3>${t}</h3>${d?`<p class="q"><small>${d}</small></p>`:""}<pre>${esc(c)}</pre><button class="b" data-copy="${esc(c)}">Copy</button>`;
+    $("#snips").innerHTML=
+      S2("Claude Code","Run in a terminal:",`claude mcp add --transport http ${nm} ${url} --header "Authorization: Bearer ${tok}"`)+
+      S2("Claude Desktop","Settings → Developer → Edit Config, add this to claude_desktop_config.json, then restart Claude. Needs Node.js.",desk)+
+      S2("Cursor","Add to ~/.cursor/mcp.json:",cur)+
+      S2("VS Code","Add to .vscode/mcp.json:",vsc)+
+      S2("Any other MCP client","Streamable HTTP endpoint and header:",`URL:    ${url}\nHeader: Authorization: Bearer ${tok}`)+
+      `<h3>claude.ai and the Claude phone app</h3><p class="q"><small>These connect from the internet, so they need an HTTPS address that reaches this board. The quickest way: on any computer on this network, install <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/" target="_blank" rel="noopener">cloudflared</a> and run the command below. It prints an https://….trycloudflare.com address.</small></p>
+      <pre>cloudflared tunnel --url http://${esc(TOK.ip)}</pre><p class="q"><small>Then in Claude: Customize → Connectors → Add custom connector. URL: the printed address followed by the path below. Leave sign-in off: the token is in the path.</small></p>
+      <pre>/mcp/${esc(tok)}</pre><button class="b" data-copy="/mcp/${esc(tok)}">Copy path</button>
+      <p class="warn"><small>Anyone with that full URL can use this board. Pick "Read only" above for read-only access, and replace the token in Settings to cut off old links.</small></p>`;
+    document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{const t0=b.textContent;
+      const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent=t0,1500)};
+      if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(b.dataset.copy).then(done,()=>prompt("Copy this:",b.dataset.copy));
+      else prompt("Copy this:",b.dataset.copy)});};
+  $("#addr").onchange=draw;$("#kind").onchange=draw;draw();
+}
+
+// ---------------------------------------------------------------- settings
+async function settingsTab(){
+  $("#app").innerHTML=`<div class="card"><h2>Wi-Fi</h2><p class="q">Connected to <b>${esc(S.wifi.ssid||"(none)")}</b> as ${esc(S.wifi.ip)}.</p><button class="b" id="wifi">Change Wi-Fi</button></div>
+  <div class="card"><h2>Agent tokens</h2><p class="q">Replacing a token disconnects every agent that uses the old one. You then paste the new snippet from the Connect tab.</p>
+    <div class="row"><button class="b fit" id="rmain">Replace main token</button><button class="b fit" id="rro">Replace read-only token</button></div><p id="tmsg" class="q"></p></div>
+  <div class="card"><h2>Firmware update</h2><p class="q">Upload a esp32-mcp-${esc(S.chip)}.bin file from the <a href="https://github.com/GordeLabs/esp32-mcp-server/releases" target="_blank" rel="noopener">releases page</a>. Settings are kept. If the new firmware fails to start, the board goes back to this one.</p>
+    <div class="row"><input type="file" id="fw" accept=".bin"><button class="b fit" id="up">Update</button></div><p id="umsg" class="q"></p></div>
+  <div class="card"><h2>Restart or reset</h2><div class="row"><button class="b fit" id="reboot">Restart</button><button class="b d fit" id="reset">Factory reset</button></div>
+    <p class="q"><small>Factory reset erases Wi-Fi, password, tokens and parts. Holding the BOOT button for 10 seconds does the same.</small></p></div>`;
+  $("#wifi").onclick=()=>wifiScreen(false);
+  const rot=async w=>{if(!confirm("Replace the token? Agents using the old one stop working."))return;await api("/api/tokens/rotate?which="+w,{method:"POST"});$("#tmsg").textContent="Done. Copy the new snippet from the Connect tab."};
+  $("#rmain").onclick=()=>rot("main");$("#rro").onclick=()=>rot("read_only");
+  $("#up").onclick=async()=>{const f=$("#fw").files[0];if(!f)return;$("#up").disabled=true;$("#umsg").textContent="Uploading… keep this page open.";
+    const r=await api("/api/ota",{method:"POST",raw:f});
+    $("#umsg").innerHTML=r.ok?`<span class="ok">Updated. The board is restarting; this page reloads in 15 seconds.</span>`:`<span class="err">${esc(r.j.error||"Update failed")}</span>`;
+    $("#up").disabled=false;if(r.ok)setTimeout(()=>location.reload(),15000)};
+  $("#reboot").onclick=async()=>{await api("/api/reboot",{method:"POST"});$("#app").innerHTML=`<p class="q">Restarting…</p>`;setTimeout(()=>location.reload(),8000)};
+  $("#reset").onclick=async()=>{if(!confirm("Erase all settings and start over?"))return;await api("/api/factory-reset",{method:"POST"});
+    $("#app").innerHTML=`<div class="card"><p>The board is resetting. Join its setup Wi-Fi network (<b>${esc(S.name)}</b> or esp32-mcp-…) to set it up again.</p></div>`};
+}
+
+// ---------------------------------------------------------------- log
+async function logTab(){
+  const draw=async()=>{const r=await api("/api/log");if(r.status===401)return boot();
+    $("#app").innerHTML=`<div class="card"><h2>Activity</h2><p class="q">Every switch by an agent or this page, and every safety action. Newest first; cleared on restart.</p>
+    <table>${r.j.slice().reverse().map(e=>`<tr><td style="width:90px"><small>${ago(e.ago_s)}</small></td><td style="width:120px"><small>${esc(e.who)}</small></td><td>${esc(e.text)}</td></tr>`).join("")||"<tr><td>Nothing yet.</td></tr>"}</table></div>`};
+  await draw();timer=setInterval(draw,5000);
+}
+function ago(s){return s<60?`${s} s ago`:s<3600?`${Math.floor(s/60)} min ago`:`${Math.floor(s/3600)} h ago`}
+
+boot();
+</script>
+</body>
+</html>

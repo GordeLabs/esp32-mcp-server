@@ -1,0 +1,3 @@
+{"name":"Door contact (GPIO 27) + PIR motion (GPIO 14)","description":"Reed switch to GND with pull-up, and a PIR sensor output.","parts":[
+ {"id":"door","type":"digital_in","label":"Front door closed","pin":27},
+ {"id":"motion","type":"digital_in","label":"Motion","pin":14,"pullup":false}]}

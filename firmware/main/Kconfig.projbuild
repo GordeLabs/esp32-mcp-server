@@ -1,0 +1,8 @@
+menu "ESP32-MCP"
+    config ESP32MCP_QEMU
+        bool "Build for QEMU (Ethernet via openeth instead of Wi-Fi)"
+        default n
+        help
+            Test build only. Uses the emulated Ethernet adapter so the firmware can be
+            exercised end-to-end in QEMU.
+endmenu

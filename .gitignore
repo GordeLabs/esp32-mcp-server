@@ -1,0 +1,10 @@
+firmware/build*/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+host/third_party/
+host/esp32-mcp-sim
+__pycache__/
+*.pyc
+out/
+*.log

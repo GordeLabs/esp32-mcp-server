@@ -1,0 +1,3 @@
+{"name":"Dimmable light (GPIO 18) + fan speed (GPIO 19)","description":"PWM outputs through a MOSFET driver. Never drive a load straight from a pin.","parts":[
+ {"id":"light","type":"pwm","label":"Light","pin":18},
+ {"id":"fan","type":"pwm","label":"Fan","pin":19,"freq":25000}]}

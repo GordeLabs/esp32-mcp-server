@@ -1,0 +1,5 @@
+{"name":"4-channel relay module (GPIO 26, 27, 25, 33)","description":"Common blue 4-relay board on an ESP32 DevKit. Relays switch on when the input goes low.","parts":[
+ {"id":"relay1","type":"relay","label":"Relay 1","pin":26,"active_low":true},
+ {"id":"relay2","type":"relay","label":"Relay 2","pin":27,"active_low":true},
+ {"id":"relay3","type":"relay","label":"Relay 3","pin":25,"active_low":true},
+ {"id":"relay4","type":"relay","label":"Relay 4","pin":33,"active_low":true}]}

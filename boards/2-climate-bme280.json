@@ -1,0 +1,2 @@
+{"name":"Room climate: BME280 on I2C (SDA 21, SCL 22)","description":"Temperature, humidity and pressure. On ESP32-C3/C6/S3 boards pick the pins printed SDA/SCL.","parts":[
+ {"id":"climate","type":"bme280","label":"Room climate","i2c":{"sda":21,"scl":22}}]}

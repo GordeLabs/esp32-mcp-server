@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install ESP32-MCP on an ESP32</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#1d2330}
+h1{font-size:28px;margin-bottom:4px}.lead{color:#5d6675;margin-top:0}
+ol li{margin:10px 0}code{background:#f0f2f5;padding:2px 6px;border-radius:5px}
+.box{border:1px solid #dfe3ea;border-radius:12px;padding:20px;margin:24px 0}
+esp-web-install-button button{font:inherit;background:#2f6fde;color:#fff;border:0;border-radius:8px;padding:12px 22px;cursor:pointer;font-size:17px}
+.warn{color:#b7791f}small{color:#5d6675}
+</style>
+</head>
+<body>
+<h1>ESP32-MCP</h1>
+<p class="lead">Turn an ESP32 into an MCP server, so Claude and other AI agents can read its sensors and switch its relays over Wi-Fi.</p>
+
+<div class="box">
+<ol>
+  <li>Plug the ESP32 into this computer with a USB data cable.</li>
+  <li>Click <b>Install</b> and pick the board's serial port. Works in Chrome and Edge on desktop.
+    <p><esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Install</button>
+      <span slot="unsupported" class="warn">This browser cannot flash boards. Open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">Flashing needs a secure page (https).</span>
+    </esp-web-install-button></p></li>
+  <li>When it asks, choose your Wi-Fi network and type its password. The board joins it.</li>
+  <li>Click <b>Visit device</b>. Set an admin password, pick your sensors and relays, and copy the snippet for Claude.</li>
+</ol>
+<small>Supported chips: ESP32, ESP32-S2, ESP32-S3, ESP32-C3, ESP32-C6 with 4 MB flash or more. Only 2.4 GHz Wi-Fi.</small>
+</div>
+
+<p><b>No serial port shows up?</b> Install the USB driver for your board's chip (CP210x or CH340), or try another cable: many cables only charge.</p>
+<p><b>Skipped the Wi-Fi step?</b> The board opens its own network called <code>esp32-mcp-xxxx</code>. Join it with a phone and the setup page opens.</p>
+<p><a href="https://github.com/GordeLabs/esp32-mcp-server">Source code and documentation on GitHub</a></p>
+</body>
+</html>

@@ -1,0 +1,2 @@
+{"name":"DHT22 temperature and humidity (GPIO 4)","description":"Cheap single-wire sensor. Readings every 2 seconds.","parts":[
+ {"id":"dht","type":"dht22","label":"Temperature and humidity","pin":4}]}
