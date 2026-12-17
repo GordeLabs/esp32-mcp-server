@@ -83,13 +83,13 @@ jobs:
           cp install/index.html site/
           cp fw/*.factory.bin site/firmware/
           python3 firmware/tools/make_manifest.py "$VERSION" site/manifest.json
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - uses: actions/deploy-pages@v4
       - name: GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: fw/*
           generate_release_notes: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
